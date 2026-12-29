@@ -1967,7 +1967,7 @@ local function openColorPickerPopup(handle, anchor)
 	local hasAlpha = handle.AllowAlpha
 	local PW = 212
 	local SV = 158
-	local PH = hasAlpha and 262 or 244
+	local PH = hasAlpha and 258 or 239
 
 	local oldColor = handle.Value
 	local oldAlpha = handle.Alpha
@@ -2153,7 +2153,7 @@ local function openColorPickerPopup(handle, anchor)
 	end
 
 	-- RGB readout + Rainbow toggle row
-	local infoY = curY + 25
+	local infoY = curY + 23
 	local rgbLabel = makeLabel(p, "", UDim2.fromOffset(PW - 76, 18), UDim2.fromOffset(8, infoY), "Dim", Enum.TextXAlignment.Left, Metrics.SmallTextSize)
 
 	local rbRow = Util.new("TextButton", {
@@ -2346,7 +2346,19 @@ local function openColorPickerPopup(handle, anchor)
 			px = aPos.X - math.floor(rW + 0.5) - 12
 		end
 		px = math.clamp(px, margin, math.max(margin, math.floor(layerSz.X - rW - margin)))
-		local py = math.clamp(aPos.Y - 10, margin, math.max(margin, math.floor(layerSz.Y - rH - margin)))
+
+		local minY = margin
+		local maxY = math.max(margin, math.floor(layerSz.Y - rH - margin))
+		for _, win in ipairs(State.Windows) do
+			if win and win.Frame and win.Frame.Parent and win.Frame.Visible and anchor:IsDescendantOf(win.Frame) then
+				local wPos = Coords.toLayerPos(win.Frame)
+				local wSz = win.Frame.AbsoluteSize
+				minY = math.max(minY, math.floor(wPos.Y + Metrics.TopBarHeight + 4))
+				maxY = math.min(maxY, math.max(minY, math.floor(wPos.Y + wSz.Y - rH - 8)))
+				break
+			end
+		end
+		local py = math.clamp(aPos.Y - 10, minY, maxY)
 		p.Position = UDim2.fromOffset(px, py)
 	end
 
