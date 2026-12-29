@@ -4023,27 +4023,34 @@ function ContainerMethods:AddList(flag, opts)
 		Library:OnFlagChanged(flag, opts.Callback)
 	end
 
-	local rowNodes = {}
-	local rowMeta = {}
+	local ROW_H = 20
+	local viewH = math.max(ROW_H, height - topOffset - 1)
+	local poolSize = math.ceil(viewH / ROW_H) + 3
+	local rowPool = {}
+	local filtered = {}
 	local hoveredRowId = nil
+	local lastFirstIdx = -1
+
+	local emptyLabel = makeLabel(scroll, opts.EmptyText or "empty", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 2), "Dim")
+	emptyLabel.Visible = false
 
 	local function restyleRows()
-		for _, meta in ipairs(rowMeta) do
-			if meta.row and meta.row.Parent then
-				local selected = (handle.Value == meta.id)
-				local isHovered = (hoveredRowId == meta.id)
-				meta.label.TextColor3 = selected and Theme.AccentText or Theme.Text
-				if meta.tagLabel then
-					meta.tagLabel.TextColor3 = Theme.Dim
+		for _, slot in ipairs(rowPool) do
+			if slot.row and slot.row.Parent and slot.row.Visible then
+				local selected = (handle.Value == slot.id)
+				local isHovered = (hoveredRowId == slot.id)
+				slot.label.TextColor3 = selected and Theme.AccentText or Theme.Text
+				if slot.tagLabel then
+					slot.tagLabel.TextColor3 = Theme.Dim
 				end
 				if selected then
-					meta.row.BackgroundColor3 = Theme.TabActive
-					meta.row.BackgroundTransparency = 0
+					slot.row.BackgroundColor3 = Theme.TabActive
+					slot.row.BackgroundTransparency = 0
 				elseif isHovered then
-					meta.row.BackgroundColor3 = Theme.Hover
-					meta.row.BackgroundTransparency = 0
+					slot.row.BackgroundColor3 = Theme.Hover
+					slot.row.BackgroundTransparency = 0
 				else
-					meta.row.BackgroundTransparency = 1
+					slot.row.BackgroundTransparency = 1
 				end
 			end
 		end
@@ -4054,9 +4061,71 @@ function ContainerMethods:AddList(flag, opts)
 		restyleRows()
 	end
 
+	for i = 1, poolSize do
+		local row = Util.new("TextButton", {
+			Parent = scroll,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.new(1, 0, 0, ROW_H),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Visible = false,
+		})
+		local pLbl = Util.new("TextLabel", {
+			Parent = row,
+			Position = UDim2.fromOffset(8, 0),
+			Size = UDim2.new(1, -14, 1, 0),
+			BackgroundTransparency = 1,
+			Text = "",
+			Font = Metrics.Font,
+			TextSize = Metrics.TextSize,
+			TextColor3 = Theme.Text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		trackFont(pLbl)
+		local tagLbl = Util.new("TextLabel", {
+			Parent = row,
+			Position = UDim2.fromScale(0.62, 0),
+			Size = UDim2.new(0.38, -8, 1, 0),
+			BackgroundTransparency = 1,
+			Text = "",
+			Font = Metrics.Font,
+			TextSize = Metrics.SmallTextSize,
+			TextColor3 = Theme.Dim,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Visible = false,
+		})
+		trackFont(tagLbl)
+
+		local slot = { row = row, label = pLbl, tagLabel = tagLbl, id = nil }
+		row.MouseEnter:Connect(function()
+			if Popups.isPointerInPopup() or slot.id == nil then
+				return
+			end
+			hoveredRowId = slot.id
+			Popups.setHover(clearListHover)
+			restyleRows()
+		end)
+		row.MouseLeave:Connect(function()
+			if hoveredRowId == slot.id then
+				hoveredRowId = nil
+			end
+			Popups.clearHover(clearListHover)
+			restyleRows()
+		end)
+		row.MouseButton1Click:Connect(function()
+			if slot.id ~= nil then
+				handle:SetValue(slot.id)
+			end
+		end)
+		rowPool[i] = slot
+	end
+
 	local function syncListScroll(count)
-		local viewH = math.max(20, height - topOffset - 1)
-		local contentH = count * 20
+		local contentH = count * ROW_H
 		if count > 0 and contentH > viewH then
 			scroll.ScrollingEnabled = true
 			scroll.ScrollBarThickness = 2
@@ -4069,16 +4138,45 @@ function ContainerMethods:AddList(flag, opts)
 		end
 	end
 
+	local function renderVisibleWindow(force)
+		local total = #filtered
+		emptyLabel.Visible = (total == 0)
+		local firstIdx = math.max(1, math.floor(scroll.CanvasPosition.Y / ROW_H) + 1)
+		if not force and firstIdx == lastFirstIdx then
+			return
+		end
+		lastFirstIdx = firstIdx
+
+		for i = 1, poolSize do
+			local slot = rowPool[i]
+			local itemIdx = firstIdx + i - 1
+			local item = filtered[itemIdx]
+			if item then
+				slot.id = item.id
+				slot.row.Position = UDim2.fromOffset(0, (itemIdx - 1) * ROW_H)
+				slot.label.Text = item.primary
+				if item.secondary then
+					slot.tagLabel.Text = item.secondary
+					slot.tagLabel.Visible = true
+					slot.label.Size = UDim2.new(0.62, -14, 1, 0)
+				else
+					slot.tagLabel.Visible = false
+					slot.label.Size = UDim2.new(1, -14, 1, 0)
+				end
+				slot.row.Visible = true
+			else
+				slot.id = nil
+				slot.row.Visible = false
+			end
+		end
+		restyleRows()
+	end
+
 	local function rebuild()
 		hoveredRowId = nil
-		for _, node in ipairs(rowNodes) do
-			node:Destroy()
-		end
-		table.clear(rowNodes)
-		table.clear(rowMeta)
+		table.clear(filtered)
 
 		local q = searchBox and searchBox.Text:lower() or ""
-		local idx = 0
 		for _, entry in ipairs(handle.Items) do
 			local id, primary, secondary
 			if type(entry) == "table" then
@@ -4090,76 +4188,17 @@ function ContainerMethods:AddList(flag, opts)
 				primary = tostring(entry)
 			end
 			if q == "" or primary:lower():find(q, 1, true) or (secondary and secondary:lower():find(q, 1, true)) then
-				idx += 1
-				local row = Util.new("TextButton", {
-					Parent = scroll,
-					Position = UDim2.fromOffset(0, (idx - 1) * 20),
-					Size = UDim2.new(1, 0, 0, 20),
-					BackgroundTransparency = 1,
-					BorderSizePixel = 0,
-					Text = "",
-					AutoButtonColor = false,
-				})
-				local pLbl = Util.new("TextLabel", {
-					Parent = row,
-					Position = UDim2.fromOffset(8, 0),
-					Size = UDim2.new(secondary and 0.62 or 1, -14, 1, 0),
-					BackgroundTransparency = 1,
-					Text = primary,
-					Font = Metrics.Font,
-					TextSize = Metrics.TextSize,
-					TextColor3 = Theme.Text,
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-				})
-				trackFont(pLbl)
-				local tagLbl
-				if secondary then
-					tagLbl = Util.new("TextLabel", {
-						Parent = row,
-						Position = UDim2.fromScale(0.62, 0),
-						Size = UDim2.new(0.38, -8, 1, 0),
-						BackgroundTransparency = 1,
-						Text = secondary,
-						Font = Metrics.Font,
-						TextSize = Metrics.SmallTextSize,
-						TextColor3 = Theme.Dim,
-						TextXAlignment = Enum.TextXAlignment.Right,
-						TextTruncate = Enum.TextTruncate.AtEnd,
-					})
-					trackFont(tagLbl)
-				end
-
-				row.MouseEnter:Connect(function()
-					if Popups.isPointerInPopup() then
-						return
-					end
-					hoveredRowId = id
-					Popups.setHover(clearListHover)
-					restyleRows()
-				end)
-				row.MouseLeave:Connect(function()
-					if hoveredRowId == id then
-						hoveredRowId = nil
-					end
-					Popups.clearHover(clearListHover)
-					restyleRows()
-				end)
-				row.MouseButton1Click:Connect(function()
-					handle:SetValue(id)
-				end)
-				table.insert(rowNodes, row)
-				table.insert(rowMeta, { row = row, label = pLbl, tagLabel = tagLbl, id = id })
+				table.insert(filtered, { id = id, primary = primary, secondary = secondary })
 			end
 		end
 
-		if idx == 0 then
-			local empty = makeLabel(scroll, opts.EmptyText or "empty", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 2), "Dim")
-			table.insert(rowNodes, empty)
-		end
-		restyleRows()
-		syncListScroll(idx)
+		syncListScroll(#filtered)
+		renderVisibleWindow(true)
 	end
+
+	scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		renderVisibleWindow(false)
+	end)
 
 	function handle:SetItems(items)
 		handle.Items = items or {}
