@@ -907,8 +907,18 @@ function Library:SetFont(fontEnumOrName)
 		end
 	end
 	if State.Gui then
+		local function isPreserved(inst)
+			local cur = inst
+			while cur and cur ~= State.Gui do
+				if cur:GetAttribute("NeonUI_PreserveFont") then
+					return true
+				end
+				cur = cur.Parent
+			end
+			return false
+		end
 		for _, d in ipairs(State.Gui:GetDescendants()) do
-			if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and not seen[d] then
+			if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and not seen[d] and not isPreserved(d) then
 				d.Font = fontEnum
 			end
 		end
