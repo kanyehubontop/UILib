@@ -2004,10 +2004,19 @@ local function openColorPickerPopup(handle, anchor)
 		BorderSizePixel = 0,
 	})
 
-	-- SV Canvas
-	local svFrame = makeBox(p, UDim2.fromOffset(SV, SV), UDim2.fromOffset(8, 28), nil, "InnerBorder")
-	svFrame.BackgroundTransparency = 0
-	svFrame.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+	-- SV Canvas (outer border wrapper + borderless inner canvas so pure hue never leaks 1px at edge)
+	local svWrap = makeBox(p, UDim2.fromOffset(SV, SV), UDim2.fromOffset(8, 28), nil, "InnerBorder")
+	svWrap.ClipsDescendants = true
+
+	local svFrame = Util.new("Frame", {
+		Parent = svWrap,
+		Position = UDim2.fromOffset(1, 1),
+		Size = UDim2.new(1, -2, 1, -2),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Color3.fromHSV(h, 1, 1),
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+	})
 
 	local white = Util.new("Frame", {
 		Parent = svFrame,
