@@ -2363,7 +2363,7 @@ local function openColorPickerPopup(handle, anchor)
 				local wPos = Coords.toLayerPos(win.Frame)
 				local wSz = win.Frame.AbsoluteSize
 				minY = math.max(minY, math.floor(wPos.Y + Metrics.TopBarHeight + 4))
-				maxY = math.min(maxY, math.max(minY, math.floor(wPos.Y + wSz.Y - rH - 8)))
+				maxY = math.min(maxY, math.max(minY, math.floor(wPos.Y + wSz.Y - rH - 12 * sc)))
 				break
 			end
 		end
