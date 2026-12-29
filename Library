@@ -877,15 +877,12 @@ end
 function Library:SetWindowOpacity(pct)
 	local n = tonumber(pct)
 	if not n then return false end
-	local alpha = (n > 1 or n == 0) and (math.clamp(n, 0, 100) / 100) or math.clamp(n, 0, 1)
-	if n == 1 then alpha = 0.01 end
-	if n >= 1 then alpha = math.clamp(n, 0, 100) / 100 end
+	local alpha = math.clamp(n, 0, 100) / 100
 	State.WindowOpacity = alpha
 	local trans = 1 - alpha
-	for _, b in ipairs(State.ThemeBindings) do
-		if b.inst and b.inst.Parent and b.prop == "BackgroundColor3"
-			and (b.key == "Window" or b.key == "Panel" or b.key == "Header") then
-			b.inst.BackgroundTransparency = trans
+	for _, win in ipairs(State.Windows) do
+		if win and win.Frame and win.Frame.Parent then
+			win.Frame.BackgroundTransparency = trans
 		end
 	end
 	return true
@@ -931,9 +928,6 @@ local function makeBox(parent, size, pos, bgKey, borderKey)
 	})
 	if bgKey then
 		bindTheme(f, "BackgroundColor3", bgKey)
-		if bgKey == "Window" or bgKey == "Panel" or bgKey == "Header" then
-			f.BackgroundTransparency = 1 - (State.WindowOpacity or 1)
-		end
 	else
 		f.BackgroundTransparency = 1
 	end
@@ -1973,7 +1967,7 @@ local function openColorPickerPopup(handle, anchor)
 	local hasAlpha = handle.AllowAlpha
 	local PW = 212
 	local SV = 158
-	local PH = hasAlpha and 276 or 254
+	local PH = hasAlpha and 262 or 244
 
 	local oldColor = handle.Value
 	local oldAlpha = handle.Alpha
@@ -2347,9 +2341,9 @@ local function openColorPickerPopup(handle, anchor)
 		local rH = PH * sc
 		local margin = Metrics.ViewportMargin
 
-		local px = aPos.X + math.floor(aSz.X + 0.5) + 8
+		local px = aPos.X + math.floor(aSz.X + 0.5) + 18
 		if px + rW > layerSz.X - margin then
-			px = aPos.X - math.floor(rW + 0.5) - 8
+			px = aPos.X - math.floor(rW + 0.5) - 12
 		end
 		px = math.clamp(px, margin, math.max(margin, math.floor(layerSz.X - rW - margin)))
 		local py = math.clamp(aPos.Y - 10, margin, math.max(margin, math.floor(layerSz.Y - rH - margin)))
@@ -4659,6 +4653,7 @@ function Library:CreateWindow(config)
 	local initY = math.max(8, math.floor((layerSz.Y - h) * 0.5))
 
 	local winFrame = makeBox(gui, UDim2.fromOffset(w, h), UDim2.fromOffset(initX, initY), "Window", "OuterBorder")
+	winFrame.BackgroundTransparency = 1 - (State.WindowOpacity or 1)
 	winFrame.Name = "Window_" .. title
 	winFrame.Active = true
 	winFrame.Visible = config.AutoShow ~= false
