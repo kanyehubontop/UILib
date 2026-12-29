@@ -647,6 +647,7 @@ local State = {
 	ActiveDrag = nil,
 	BindingTarget = nil,
 	BindArmedAt = 0,
+	CaptureBox = nil,
 	CurrentThemeName = "Obsidian",
 	CurrentScale = 1,
 	ConfigFolder = "NeonUI",
@@ -665,6 +666,43 @@ local function connect(signal, fn)
 	local c = signal:Connect(fn)
 	table.insert(State.Conns, c)
 	return c
+end
+
+local function focusCaptureBox()
+	if not State.Gui then
+		return
+	end
+	local box = State.CaptureBox
+	if not box or not box.Parent then
+		box = Util.new("TextBox", {
+			Parent = State.Gui,
+			Position = UDim2.fromOffset(-9999, -9999),
+			Size = UDim2.fromOffset(0, 0),
+			BackgroundTransparency = 1,
+			TextTransparency = 1,
+			BorderSizePixel = 0,
+			ClearTextOnFocus = false,
+			Text = "",
+		})
+		connect(box:GetPropertyChangedSignal("Text"), function()
+			if box.Text ~= "" then
+				box.Text = ""
+			end
+		end)
+		State.CaptureBox = box
+	end
+	pcall(function()
+		box:CaptureFocus()
+	end)
+end
+
+local function releaseCaptureBox()
+	local box = State.CaptureBox
+	if box and box:IsFocused() then
+		pcall(function()
+			box:ReleaseFocus()
+		end)
+	end
 end
 
 function Library:AddConnection(conn)
@@ -2487,6 +2525,7 @@ local function createKeybindAddon(parentTray, flag, opts)
 		local prev = State.BindingTarget
 		State.BindingTarget = kb
 		State.BindArmedAt = os.clock()
+		focusCaptureBox()
 		if prev and prev ~= kb then
 			prev:Render()
 		end
@@ -5353,10 +5392,12 @@ connect(UIS.InputBegan, function(input, gameProcessed)
 			if input.KeyCode == Enum.KeyCode.Escape then
 				-- Cancel without losing existing bind
 				State.BindingTarget = nil
+				releaseCaptureBox()
 				kb:Render()
 				return
 			elseif input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Delete then
 				State.BindingTarget = nil
+				releaseCaptureBox()
 				if kb.Mode == "Menu" then
 					kb:SetValue(Enum.KeyCode.RightShift)
 				else
@@ -5365,11 +5406,13 @@ connect(UIS.InputBegan, function(input, gameProcessed)
 				return
 			else
 				State.BindingTarget = nil
+				releaseCaptureBox()
 				kb:SetValue(input.KeyCode)
 				return
 			end
 		elseif ut == Enum.UserInputType.MouseButton1 or ut == Enum.UserInputType.MouseButton2 or ut == Enum.UserInputType.MouseButton3 then
 			State.BindingTarget = nil
+			releaseCaptureBox()
 			kb:SetValue(ut)
 			return
 		end
