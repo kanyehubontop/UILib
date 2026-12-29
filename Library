@@ -721,6 +721,7 @@ local State = {
 	CaptureBox = nil,
 	CurrentThemeName = "Obsidian",
 	CurrentScale = 1,
+	WindowOpacity = 1,
 	ConfigFolder = "NeonUI",
 	Gui = nil,
 	PopupLayer = nil,
@@ -873,6 +874,23 @@ function Library:GetFontNames()
 	return table.clone(FontOrder)
 end
 
+function Library:SetWindowOpacity(pct)
+	local n = tonumber(pct)
+	if not n then return false end
+	local alpha = (n > 1 or n == 0) and (math.clamp(n, 0, 100) / 100) or math.clamp(n, 0, 1)
+	if n == 1 then alpha = 0.01 end
+	if n >= 1 then alpha = math.clamp(n, 0, 100) / 100 end
+	State.WindowOpacity = alpha
+	local trans = 1 - alpha
+	for _, b in ipairs(State.ThemeBindings) do
+		if b.inst and b.inst.Parent and b.prop == "BackgroundColor3"
+			and (b.key == "Window" or b.key == "Panel" or b.key == "Header") then
+			b.inst.BackgroundTransparency = trans
+		end
+	end
+	return true
+end
+
 function Library:SetFont(fontEnumOrName)
 	local fontEnum = fontEnumOrName
 	if type(fontEnumOrName) == "string" then
@@ -882,11 +900,20 @@ function Library:SetFont(fontEnumOrName)
 		return false
 	end
 	Metrics.Font = fontEnum
+	local seen = {}
 	local alive = {}
 	for _, inst in ipairs(State.FontInstances) do
 		if inst and inst.Parent then
 			inst.Font = fontEnum
+			seen[inst] = true
 			table.insert(alive, inst)
+		end
+	end
+	if State.Gui then
+		for _, d in ipairs(State.Gui:GetDescendants()) do
+			if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and not seen[d] then
+				d.Font = fontEnum
+			end
 		end
 	end
 	State.FontInstances = alive
@@ -904,6 +931,9 @@ local function makeBox(parent, size, pos, bgKey, borderKey)
 	})
 	if bgKey then
 		bindTheme(f, "BackgroundColor3", bgKey)
+		if bgKey == "Window" or bgKey == "Panel" or bgKey == "Header" then
+			f.BackgroundTransparency = 1 - (State.WindowOpacity or 1)
+		end
 	else
 		f.BackgroundTransparency = 1
 	end
